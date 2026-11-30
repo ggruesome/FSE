@@ -16,7 +16,7 @@ let balloonHighscore;
 
 // Called from preload() in main.js
 function balloonPreload() {
-  popSound = loadSound(MEDIA_FOLDER + "/pop.mp3");
+  popSound = loadSound(MEDIA_FOLDER + "/Audio/pop.mp3");
   balloonImg = loadImage(MEDIA_FOLDER + "/balloon.png");
   popGif = loadImage(MEDIA_FOLDER + "/pop.gif");
   lightningImg = loadImage(MEDIA_FOLDER + "/lightning.png");
@@ -244,8 +244,8 @@ if (frameCount % 120 === 0 && balloons.length < 10) {
   text("Tap balloons to score. Watch for fast", 414, 226);
   text("lightning balloons drifting through space.", 414, 244);
 
-  drawButton("START", width / 2, 300, color(40, 160, 230));
-  drawButton("MENU", width / 2, 370, color(40, 160, 230));
+  drawButton("START", width / 2, 320, color(40, 160, 230));
+  drawButton("MENU", width / 2, 390, color(40, 160, 230));
 }
 
 function drawGameOver() {

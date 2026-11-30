@@ -19,6 +19,21 @@ let wateringCanImg;
 let wateringCanFullImg;
 let shovelImg;
 let fertilizerImg;
+let flowerHeadImgs = [];
+
+let wateringSound;
+let shovelSound;
+let digSound;
+let fertilizerSound;
+
+// Garden difficulty: water drains and weeds spread faster as the round goes on
+const waterDrainStart = 0.8;
+const waterDrainEnd = 1.8;
+const weedChanceStart = 0.01;
+const weedChanceEnd = 0.04;
+const wiltPenalty = 10;
+const bloomBonus = 10;
+const fertilizerCooldown = 10000;
 
 const toolList = [
   { id: "water", label: "Watering Can", color: [65, 155, 245] },
@@ -43,6 +58,21 @@ function flowerPreload() {
     wateringCanFullImg = loadImage(MEDIA_FOLDER + "/WateringCanFull.png");
     shovelImg = loadImage(MEDIA_FOLDER + "/shovel.png");
     fertilizerImg = loadImage(MEDIA_FOLDER + "/fertilizer.png");
+
+    // Tool sounds
+    wateringSound = loadSound(MEDIA_FOLDER + "/Audio/watering.mp3");
+    shovelSound = loadSound(MEDIA_FOLDER + "/Audio/shovel.mp3");
+    digSound = loadSound(MEDIA_FOLDER + "/Audio/dig.ogg");
+    fertilizerSound = loadSound(MEDIA_FOLDER + "/Audio/fertilizer.mp3");
+    wateringSound.setVolume(0.4);
+    shovelSound.setVolume(0.4);
+    digSound.setVolume(0.4);
+    fertilizerSound.setVolume(0.4);
+
+    // Flower heads, one per plant type (stem image is loaded in main.js)
+    for (let name of ["", "_pink", "_purple", "_blue", "_orange"]) {
+      flowerHeadImgs.push(loadImage(MEDIA_FOLDER + "/flower_head" + name + ".png"));
+    }
 
     // Highscore
     flowerHighscore = getItem("flowerHighscore");
@@ -135,6 +165,7 @@ function flowerDraw() {
     return;
   }
 
+  updateGarden();
   drawGardenBackground();
   drawGardenHUD(timeLeft);
   drawWaterBarrel();
@@ -170,16 +201,73 @@ function resetGarden() {
 
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 3; col++) {
-      gardenPlants.push({
-        x: plotX[col],
-        y: plotY[row],
-        plantType: floor(random(3)),
-        health: floor(random(45, 85)),
-        water: random(25, 75),
-        growth: random(0.4, 0.8),
-        weed: random() < 0.4
-      });
+      let p = { x: plotX[col], y: plotY[row] };
+      plantSprout(p);
+      p.health = floor(random(45, 85));
+      p.water = random(25, 75);
+      p.growth = random(0.3, 0.6);
+      p.weed = random() < 0.4;
+      gardenPlants.push(p);
     }
+  }
+}
+
+// Puts a fresh flower in a plot (used at the start and after a plant wilts)
+function plantSprout(p) {
+  p.plantType = floor(random(flowerHeadImgs.length));
+  p.flipped = random() < 0.5;
+  p.health = 50;
+  p.water = 50;
+  p.growth = 0.1;
+  p.weed = false;
+  p.bloomed = false;
+  p.fertilizedAt = -fertilizerCooldown;
+}
+
+// Plants dry out, weeds spread, and neglected plants lose health over time
+function updateGarden() {
+  let dt = deltaTime / 1000;
+  let difficulty = constrain((millis() - gardenStartTime) / (gardenDuration * 1000), 0, 1);
+  let waterDrain = lerp(waterDrainStart, waterDrainEnd, difficulty);
+  let weedChance = lerp(weedChanceStart, weedChanceEnd, difficulty);
+
+  for (let p of gardenPlants) {
+    p.water = max(0, p.water - waterDrain * dt);
+
+    if (!p.weed && random() < weedChance * dt) {
+      p.weed = true;
+    }
+
+    if (p.water < 20) {
+      p.health -= 2.5 * dt;
+    }
+    if (p.weed) {
+      p.health -= 3 * dt;
+    }
+
+    // Well cared for plants slowly recover and grow on their own
+    if (p.water >= 20 && !p.weed) {
+      p.health = min(100, p.health + 0.5 * dt);
+      if (p.health > 65) {
+        growPlant(p, 0.01 * dt);
+      }
+    }
+
+    if (p.health <= 0) {
+      gardenScore = max(0, gardenScore - wiltPenalty);
+      gardenMessage = "A flower wilted! -" + wiltPenalty + " points. A new sprout was planted.";
+      plantSprout(p);
+    }
+  }
+}
+
+// Grows a plant and gives a bonus the first time it fully blooms
+function growPlant(p, amount) {
+  p.growth = min(1, p.growth + amount);
+  if (p.growth >= 1 && !p.bloomed) {
+    p.bloomed = true;
+    gardenScore += bloomBonus;
+    gardenMessage = "A flower fully bloomed! +" + bloomBonus + " points.";
   }
 }
 
@@ -208,28 +296,27 @@ function drawGardenBackground() {
     rect(x, 50, 10, 30, 4);
   }
 
-  drawFlower(190, 388, color(255, 220, 100));
-  drawFlower(615, 380, color(255, 150, 180));
+  drawFlower(190, 388, 4, 20);
+  drawFlower(615, 380, 1, 20, true);
 }
 
-function drawFlower(x, y, petalColor) {
-  noStroke();
-  fill(55, 110, 45);
-  rect(x - 2, y, 4, 15);
-
-  fill(petalColor);
-  for (let i = 0; i < 5; i++) {
-    let angle = TWO_PI * i / 5;
-    ellipse(
-      x + cos(angle) * 7,
-      y + sin(angle) * 7,
-      9,
-      9
-    );
+// Draws a flower with its head centered at x, y. Offsets match where the
+// stem sat under the head in the source image
+function drawFlower(x, y, plantType, headSize, flipped = false) {
+  let headImg = flowerHeadImgs[plantType];
+  push();
+  // Mirror around the flower's center so leaves face the other way
+  if (flipped) {
+    translate(2 * x, 0);
+    scale(-1, 1);
   }
-
-  fill(255, 220, 80);
-  ellipse(x, y, 8, 8);
+  imageMode(CORNER);
+  image(flowerStemImg, x - 0.442 * headSize, y + 0.463 * headSize,
+    flowerStemImg.width / headImg.width * headSize,
+    flowerStemImg.height / headImg.height * headSize);
+  imageMode(CENTER);
+  image(headImg, x, y, headSize, headSize);
+  pop();
 }
 
 function drawGardenHUD(timeLeft) {
@@ -414,33 +501,16 @@ function drawGardenPlots() {
 }
 
 function drawPlant(p) {
-  let plantSize = 20 + p.growth * 18;
+  let headSize = 16 + p.growth * 14;
 
-  stroke(40, 95, 40);
-  strokeWeight(4);
-  line(p.x, p.y + 18, p.x, p.y - 5);
-
-  noStroke();
-
+  push();
+  // Dying plants turn brown
   if (p.health < 25) {
-    fill(150, 125, 70);
-  } else {
-    fill(65, 140 + p.health * 0.5, 55);
+    tint(170, 135, 80);
   }
-
-  ellipse(p.x - 10, p.y + 3, plantSize, plantSize * 0.6);
-  ellipse(p.x + 10, p.y - 5, plantSize, plantSize * 0.6);
-
-  if (p.plantType === 0) {
-    fill(240, 85, 75);
-    ellipse(p.x, p.y - 12, 17, 17);
-  } else if (p.plantType === 1) {
-    fill(255, 210, 65);
-    ellipse(p.x, p.y - 15, 15, 15);
-  } else {
-    fill(185, 120, 245);
-    ellipse(p.x, p.y - 15, 14, 14);
-  }
+  // Keep the bottom of the stem on the soil as the flower grows
+  drawFlower(p.x, p.y + 26 - 1.118 * headSize, p.plantType, headSize, p.flipped);
+  pop();
 }
 
 function drawWeed(x, y) {
@@ -482,8 +552,8 @@ function drawGardenStartScreen() {
 
   push();
   drawToolImage(wateringCanImg, 157, 212, 72, 65);
-  drawFlower(205, 194, color(255, 143, 191));
-  drawFlower(239, 218, color(188, 145, 255));
+  drawFlower(205, 190, 1, 24);
+  drawFlower(239, 212, 2, 24, true);
   pop();
 
   fill(255, 220, 120);
@@ -501,11 +571,11 @@ function drawGardenStartScreen() {
   fill(194, 203, 229);
   textStyle(NORMAL);
   textSize(11);
-  text("Fill your watering can, then care for", 415, 226);
-  text("plants with water, tools, and fertilizer.", 415, 244);
+  text("Plants dry out and weeds spread fast.", 415, 226);
+  text("Don't overwater or overfeed them!", 415, 244);
 
-  drawButton("START GARDENING", width / 2, 310, color(250, 175, 40));
-  drawButton("MENU", width / 2, 375, color(250, 175, 40));
+  drawButton("START GARDENING", width / 2, 320, color(250, 175, 40));
+  drawButton("MENU", width / 2, 390, color(250, 175, 40));
 }
 
 function drawGardenGameOver() {
@@ -574,6 +644,9 @@ function flowerMousePressed() {
       mouseY < y + 35
     ) {
       draggedTool = { id: tool.id };
+      if (tool.id === "weed") {
+        shovelSound.play();
+      }
       return;
     }
   }
@@ -634,31 +707,50 @@ function careForPlant(p, tool) {
       return;
     }
 
-    p.water = min(100, p.water + 40);
-    p.health = min(100, p.health + 12);
-    p.growth = min(1, p.growth + 0.08);
-
     waterCanFilled = false;
-    gardenScore += 2;
+    wateringSound.play();
+
+    if (p.water > 85) {
+      p.health = max(0, p.health - 10);
+      p.water = 100;
+      gardenMessage = "Overwatered! That plant didn't need water yet.";
+      return;
+    }
+
+    gardenScore += p.water < 30 ? 3 : 1;
+    p.water = min(100, p.water + 60);
+    p.health = min(100, p.health + 12);
     gardenMessage = "Water poured! Refill the can for another plant.";
+    growPlant(p, 0.08);
   }
 
   if (tool === "weed") {
+    digSound.play();
     if (p.weed) {
       p.weed = false;
       p.health = min(100, p.health + 15);
       gardenScore += 5;
       gardenMessage = "Weeds removed! Your plant can grow better.";
     } else {
-      gardenMessage = "No weeds here. Try a plot with visible weeds.";
+      p.health = max(0, p.health - 10);
+      gardenMessage = "No weeds here, you dug into the roots!";
     }
   }
 
   if (tool === "fertilize") {
-    p.growth = min(1, p.growth + 0.2);
+    fertilizerSound.play();
+    // Too much fertilizer at once burns the plant
+    if (millis() - p.fertilizedAt < fertilizerCooldown) {
+      p.health = max(0, p.health - 15);
+      gardenMessage = "Too much fertilizer! Wait a bit between feedings.";
+      return;
+    }
+
+    p.fertilizedAt = millis();
     p.health = min(100, p.health + 8);
     gardenScore += 3;
     gardenMessage = "Fertilizer added! Your plant is growing.";
+    growPlant(p, 0.2);
   }
 
   if (tool === "health") {

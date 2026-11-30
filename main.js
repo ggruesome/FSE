@@ -14,6 +14,8 @@ let balloonPopStart = -1000;
 let balloonInflateStart = -1000;
 let flowerBloom = 0;
 let flowerSpin = 0;
+let flowerHeadImg;
+let flowerStemImg;
 let coinSpin = 0;
 
 function preload() {
@@ -21,6 +23,8 @@ function preload() {
   gameMusic = loadSound(MEDIA_FOLDER + "/Audio/GameMusicLoop.mp3");
   highscoreSound = loadSound(MEDIA_FOLDER + "/Audio/Highscore.mp3");
   clickSound = loadSound(MEDIA_FOLDER + "/Audio/click.wav");
+  flowerHeadImg = loadImage(MEDIA_FOLDER + "/flower_head.png");
+  flowerStemImg = loadImage(MEDIA_FOLDER + "/flower_stem.png");
 
   // Volume from 0 (silent) to 1 (full)
   gameMusic.setVolume(0.2);
@@ -244,26 +248,24 @@ function drawMenuIcon(icon, x, y, accent) {
     noTint();
     imageMode(CORNER);
   } else if (icon === "flower") {
-    // Petals open up and twirl while hovered
+    // Head grows and twirls while hovered
     flowerBloom = lerp(flowerBloom, menuHovered.flower ? 1 : 0, 0.15);
     flowerSpin += flowerBloom * 0.05;
 
-    stroke(105, 220, 143);
-    strokeWeight(3);
-    line(x, y + 12, x, y + 30);
-    noStroke();
-    fill(105, 220, 143);
-    ellipse(x - 7, y + 20, 12, 6);
-    ellipse(x + 7, y + 25, 12, 6);
-    let petalDistance = 11 + flowerBloom * 3;
-    let petalSize = 12 + flowerBloom * 3;
-    for (let i = 0; i < 6; i++) {
-      let angle = TWO_PI * i / 6 + flowerSpin;
-      fill(accent);
-      circle(x + cos(angle) * petalDistance, y + sin(angle) * petalDistance, petalSize);
-    }
-    fill(255, 225, 119);
-    circle(x, y, 11 + flowerBloom * 2);
+    // Stem stays put, head is drawn on top so it can grow and spin.
+    // Offsets match where the stem sat under the head in the source image
+    let headSize = 40;
+    let headY = y - 16;
+    imageMode(CORNER);
+    image(flowerStemImg, x - 0.442 * headSize, headY + 0.463 * headSize,
+      flowerStemImg.width / flowerHeadImg.width * headSize,
+      flowerStemImg.height / flowerHeadImg.height * headSize);
+    imageMode(CENTER);
+    translate(x, headY);
+    rotate(flowerSpin);
+    let s = headSize * (1 + flowerBloom * 0.2);
+    image(flowerHeadImg, 0, 0, s, s);
+    imageMode(CORNER);
   } else {
     // Spin while hovered, then settle facing forward again
     if (menuHovered.coin) {

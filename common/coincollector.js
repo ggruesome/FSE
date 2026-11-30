@@ -16,6 +16,7 @@ let chestCorner = 0;
 let coinHighscore;
 let coinImg;
 let chestSheet;
+let coinSound;
 
 // chest_sheet.png holds 6 square frames, closed (0) to fully open (5)
 const CHEST_FRAMES = 6;
@@ -37,6 +38,8 @@ const chestCorners = [
 function coinPreload() {
   coinImg = loadImage(MEDIA_FOLDER + "/coin.png");
   chestSheet = loadImage(MEDIA_FOLDER + "/chest_sheet.png");
+  coinSound = loadSound(MEDIA_FOLDER + "/Audio/coin.mp3");
+  coinSound.setVolume(0.4);
 
   // Highscores
   coinHighscore = getItem("coinHighscore");
@@ -303,8 +306,8 @@ function drawCoinStartScreen() {
   text("Drag coins into the chest. It moves", 415, 226);
   text("after every deposit. You have 30 seconds.", 415, 244);
 
-  drawButton("START", width / 2, 310, color(30, 170, 150));
-  drawButton("MENU", width / 2, 375, color(30, 170, 150));
+  drawButton("START", width / 2, 320, color(30, 170, 150));
+  drawButton("MENU", width / 2, 390, color(30, 170, 150));
 }
 
 function drawCoinStartArtwork(x, y) {
@@ -410,6 +413,7 @@ function coinMouseReleased() {
     draggedCoin = null;
 
     coinScore++;
+    coinSound.play();
     chestOpen = false;
 
     // Move chest after a successful deposit
