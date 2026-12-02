@@ -37,9 +37,48 @@ function preload() {
 
 function setup() {
   createCanvas(700, 450);
+  matchDisplayResolution();
   textFont("Arial");
   balloonSetup();
   flowerSetup();
+}
+
+// The canvas stays 700x450 for all game math, but CSS stretches it to fill the
+// window. Render extra pixels so it stays sharp instead of being upscaled.
+function matchDisplayResolution() {
+  let shownWidth = min(windowWidth, windowHeight * (width / height));
+  let density = (shownWidth / width) * window.devicePixelRatio;
+  pixelDensity(constrain(density, 1, 4));
+}
+
+function windowResized() {
+  matchDisplayResolution();
+}
+
+// tint() recolors the whole image every time it's drawn, which is slow.
+// These bake the color in once so drawing it is just a normal image().
+function tintedCopy(img, col) {
+  let g = createGraphics(img.width, img.height);
+  g.pixelDensity(1);
+  g.tint(col);
+  g.image(img, 0, 0);
+  let result = g.get();
+  g.remove();
+  return result;
+}
+
+// Same as tintedCopy, but remembers each color so it's only made once
+let tintCache = new Map();
+function cachedTint(img, col) {
+  if (!tintCache.has(img)) {
+    tintCache.set(img, new Map());
+  }
+  let colors = tintCache.get(img);
+  let key = col.toString();
+  if (!colors.has(key)) {
+    colors.set(key, tintedCopy(img, col));
+  }
+  return colors.get(key);
 }
 
 function draw() {
@@ -66,7 +105,7 @@ function drawMenu() {
   textAlign(CENTER, CENTER);
   textStyle(BOLD);
   textSize(27);
-  text("Fine Motor Rehabilitation Arcade", width / 2, 45);
+  text("Fine Motor Arcade", width / 2, 45);
 
   fill(192, 199, 236);
   textStyle(NORMAL);
@@ -228,7 +267,6 @@ function drawMenuIcon(icon, x, y, accent) {
   push();
   if (icon === "balloon") {
     imageMode(CENTER);
-    tint(accent);
     if (menuHovered.balloon) {
       // Play the pop gif once, then leave the spot empty. Same frame
       // offset and placement as the in-game pop (see balloonpop.js)
@@ -237,15 +275,16 @@ function drawMenuIcon(icon, x, y, accent) {
         popGif.setFrame(f);
         let balloonY = y - 5 - 35 + 70 * 0.28;
         imageMode(CORNER);
+        tint(accent);
         image(popGif, x - 35, balloonY - 35, 70, 70);
+        noTint();
       }
     } else {
       // Grow back with a little overshoot after the mouse leaves
       let t = min(1, (frameCount - balloonInflateStart) / 15);
       let s = 1 + 2.7 * pow(t - 1, 3) + 1.7 * pow(t - 1, 2);
-      image(balloonImg, x, y - 5 + 35 * (1 - s), 35 * s, 70 * s);
+      image(cachedTint(balloonImg, accent), x, y - 5 + 35 * (1 - s), 35 * s, 70 * s);
     }
-    noTint();
     imageMode(CORNER);
   } else if (icon === "flower") {
     // Head grows and twirls while hovered
@@ -329,14 +368,12 @@ function drawButton(label, x, y, col, w = 220, h = 50) {
   noStroke();
 
   // Lighten the tint when the mouse is over it
+  let shade = col;
   if (overButton(x, y, w, h)) {
     mouseOverButton = true;
-    tint(lerpColor(col, color(255), 0.25));
-  } else {
-    tint(col);
+    shade = lerpColor(col, color(255), 0.25);
   }
-  image(buttonImg, x, y + 3, w + 20, h + 12);
-  noTint();
+  image(cachedTint(buttonImg, shade), x, y + 3, w + 20, h + 12);
 
   // Outlined text so it stays readable on light colors
   stroke(0, 90);

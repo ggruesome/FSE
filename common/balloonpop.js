@@ -29,12 +29,14 @@ function balloonPreload() {
 
 // Called from setup() in main.js
 function balloonSetup() {
-  // Shrink the huge image once so drawing it every frame stays fast
-  balloonImg.resize(130, 0);
-  lightningImg.resize(40, 0); // For lightning balloons
+  // Shrink the huge image once so drawing it every frame stays fast.
+  // Kept at 3x its on-screen size so it stays sharp on large screens.
+  balloonImg.resize(390, 0);
+  lightningImg.resize(120, 0); // For lightning balloons
   // Turn the red balloon white (keeping its shading) so tint() can color it.
   // Draw it through a grayscale + brighten filter, then keep the result.
   let g = createGraphics(balloonImg.width, balloonImg.height);
+  g.pixelDensity(1); // Otherwise it copies the canvas density and gets huge
   g.drawingContext.filter = "grayscale(100%) brightness(300%)";
   g.image(balloonImg, 0, 0);
   balloonImg = g.get();
@@ -112,6 +114,8 @@ function balloonDraw() {
       ),
       lightning: random() < 1/7 // About 1 in 7 chance
     });
+    let b = balloons[balloons.length - 1];
+    b.img = tintedCopy(balloonImg, b.shade);
   }
 
   // Move and draw balloons
@@ -133,9 +137,7 @@ function balloonDraw() {
 
     let w = b.size;
     let h = w * (balloonImg.height / balloonImg.width);
-    tint(b.shade);
-    image(balloonImg, b.x - w / 2, b.y - h * 0.28, w, h);
-    noTint();
+    image(b.img, b.x - w / 2, b.y - h * 0.28, w, h);
 
     // Draw the lightning bolt on top so it moves with the balloon
     if (b.lightning) {
@@ -181,6 +183,8 @@ if (frameCount % 120 === 0 && balloons.length < 10) {
         random(150, 255)
       )
     });
+    let b = balloons[balloons.length - 1];
+    b.img = tintedCopy(balloonImg, b.shade);
   }
 
   // Move and draw balloons
@@ -199,9 +203,7 @@ if (frameCount % 120 === 0 && balloons.length < 10) {
     // Shift it up so the round part of the balloon is centered on (b.x, b.y).
     let w = b.size;
     let h = w * (balloonImg.height / balloonImg.width);
-    tint(b.shade);
-    image(balloonImg, b.x - w / 2, b.y - h * 0.28, w, h);
-    noTint();
+    image(b.img, b.x - w / 2, b.y - h * 0.28, w, h);
 
     // Remove balloons that leave the screen
     if (b.y < -100) {
@@ -212,11 +214,8 @@ if (frameCount % 120 === 0 && balloons.length < 10) {
   drawGameIntroPanel(color(66, 177, 255));
   push();
   imageMode(CENTER);
-  tint(color(75, 186, 255));
-  image(balloonImg, 172, 210, 50, 110);
-  tint(color(255, 119, 190));
-  image(balloonImg, 214, 218, 40, 90);
-  noTint();
+  image(cachedTint(balloonImg, color(75, 186, 255)), 172, 210, 50, 110);
+  image(cachedTint(balloonImg, color(255, 119, 190)), 214, 218, 40, 90);
   let lightningWidth = 35;
   let lightningHeight = lightningWidth * (lightningImg.height / lightningImg.width);
   image(lightningImg, 171, 185, lightningWidth, lightningHeight);
